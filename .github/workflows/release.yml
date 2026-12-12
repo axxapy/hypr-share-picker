@@ -1,0 +1,124 @@
+name: Linux release binaries
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      PACKAGE: hypr-share-picker-linux-${{ matrix.arch }}
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/hyprlang
+        with:
+          shared: 'false'
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Test and package standalone executable and relinking sources
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          bash packaging/standalone.sh --test
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.PACKAGE }}
+          path: |
+            target/${{ env.PACKAGE }}.tar.gz
+            target/${{ env.PACKAGE }}.tar.gz.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  arch:
+    name: Arch source and AUR recipe
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 12
+    steps:
+      - name: Install Git before checkout
+        run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Package and verify the source recipe as an unprivileged user
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          useradd --create-home builder
+          work=$(mktemp -d)
+          cp -a . "$work/"
+          chown -R builder:builder "$work"
+          cd "$work"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          runuser -u builder -- bash packaging/arch.sh "$url" "$url/releases/download/$TAG"
+          cd target/arch
+          source="hypr-share-picker-${TAG#v}.tar.gz"
+          test -s "$source"
+          runuser -u builder -- makepkg --verifysource
+          bsdtar -czf "$GITHUB_WORKSPACE/hypr-share-picker-aur.tar.gz" PKGBUILD .SRCINFO
+          cp "$source" "$GITHUB_WORKSPACE/"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: hypr-share-picker-arch
+          path: |
+            hypr-share-picker-aur.tar.gz
+            hypr-share-picker-[0-9]*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Attach downloads to the published release
+    needs: [build, arch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: hypr-share-picker-*
+          path: dist
+          merge-multiple: true
+      - name: Verify release identity, checksums and contents before upload
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          set -euo pipefail
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .id)" = "$RELEASE_ID"
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          assets=()
+          for arch in x86_64 aarch64; do
+            base="hypr-share-picker-linux-$arch"
+            sha256sum --check --strict "$base.tar.gz.sha256"
+            tar -tzf "$base.tar.gz" "$base/hypr-share-picker" "$base/RELINK.md" "$base/source/archives/hyprlang.tar.gz"
+            assets+=("$base.tar.gz" "$base.tar.gz.sha256")
+          done
+          tar -tzf hypr-share-picker-aur.tar.gz PKGBUILD .SRCINFO
+          src="hypr-share-picker-${TAG#v}.tar.gz"
+          sha256sum "$src" > "$src.sha256"
+          gh release upload "$TAG" "${assets[@]}" "$src" "$src.sha256" hypr-share-picker-aur.tar.gz --clobber

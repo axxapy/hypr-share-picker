@@ -1,0 +1,24 @@
+[package]
+name = "hypr-share-picker"
+version = "0.1.0"
+edition = "2024"
+description = "Live window, output and region picker for xdg-desktop-portal-hyprland"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+cosmic-text = { version = "0.14", default-features = false, features = ["std", "swash", "fontconfig"] }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+memmap2 = "0.9"
+rustix = { version = "1", features = ["fs", "event"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
+[profile.dev]
+debug = 0

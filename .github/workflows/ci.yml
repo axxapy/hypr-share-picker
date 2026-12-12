@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/hyprlang
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Check formatting and scripts
+        run: |
+          cargo fmt --check
+          for script in packaging/*.sh .github/scripts/*.sh; do bash -n "$script"; done
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test system-linked build
+        run: |
+          cargo test --locked
+          cargo build --locked
+          bash packaging/verify.sh dynamic target/debug/hypr-share-picker
+          target/debug/hypr-share-picker --check-config
+      - name: Test standalone archive
+        run: |
+          bash packaging/standalone.sh --test
+          cd target
+          sha256sum --check --strict hypr-share-picker-linux-x86_64.tar.gz.sha256

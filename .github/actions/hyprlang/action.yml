@@ -1,0 +1,25 @@
+name: Prepare Hyprlang builds
+description: Install GCC 14 and optionally build temporary shared Hyprland libraries
+inputs:
+  shared:
+    description: Build shared libraries for normal Cargo builds
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends g++-14 fonts-dejavu-core
+        echo 'CXX=g++-14' >> "$GITHUB_ENV"
+    - if: inputs.shared == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get install -y --no-install-recommends cmake pkg-config libpixman-1-dev
+        work="$RUNNER_TEMP/hypr-share-picker-libs"
+        bash packaging/prepare.sh "$work"
+        bash .github/scripts/build-hyprlang.sh "$work"
+        echo "PKG_CONFIG_PATH=$work/prefix/lib/pkgconfig" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$work/prefix/lib" >> "$GITHUB_ENV"
