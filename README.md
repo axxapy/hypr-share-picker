@@ -28,7 +28,7 @@ tar -xzf "$package.tar.gz"
 install -Dm755 "$package/hypr-share-picker" "$HOME/.local/bin/hypr-share-picker"
 ```
 
-The archive bundles the official Hyprlang parser, the Hyprutils string helpers it uses, and libstdc++. It still uses the host glibc, math and unwinding runtimes. If your glibc is too old, build from source.
+The portable build bundles the official Hyprlang parser, the Hyprutils string helpers it uses, libstdc++ and the GCC unwinding runtime. It still uses the host glibc and math library. The original v0.1.0 binaries also require `libgcc_s.so.1`. If your glibc is too old, build from source.
 
 ### Arch Linux
 
@@ -122,7 +122,17 @@ cargo test --locked live_overlay -- --ignored
 
 Ordinary Cargo and Arch builds dynamically link the system parser. Run `bash packaging/arch.sh` from a clean committed checkout to generate `target/arch/PKGBUILD`, `.SRCINFO` and the source archive. Test it with `(cd target/arch && makepkg -f)`. To generate a downloadable recipe, pass the project URL and release asset directory URL as two HTTPS arguments to the script. Use its exact source tarball, not GitHub’s auto-generated archive.
 
-For the standalone build, run `bash packaging/standalone.sh --test` on native GNU/Linux with Bash, GCC 14 or newer, static libstdc++, curl, GNU tar, binutils and the GNU GPLv3 text (`GPL3_LICENSE` if needed). The script verifies pinned Hyprlang 0.6.8 and Hyprutils 0.14.5 sources and produces an archive and checksum under `target/`. To build offline, point `PICKER_ARCHIVES` at a directory containing `hyprlang.tar.gz` and `hyprutils.tar.gz` and cache the locked Rust crates first. See [relinking instructions](packaging/RELINK.md).
+For a portable build, use native GNU/Linux with Bash, GCC 14 or newer, static libstdc++ and libgcc archives, curl, GNU tar and binutils. Prepare the pinned Hyprlang 0.6.8 and Hyprutils 0.14.5 sources once, then select the `portable` Cargo feature:
+
+```sh
+bash packaging/prepare.sh
+cargo build --locked --release --features portable
+bash packaging/verify.sh standalone target/release/hypr-share-picker
+```
+
+`packaging/prepare.sh` verifies both archives and extracts them into `target/portable-deps`. It refuses to overwrite existing trees. `PICKER_STATIC_DEPS` can point to another prepared directory; it does not enable portable linking by itself. Cargo never downloads the native sources.
+
+For the complete release archive and checksum under `target/`, run `bash packaging/standalone.sh --test` instead. It prepares fresh sources and enables `portable` automatically. Supply the GNU GPLv3 license text via `GPL3_LICENSE` if needed. To build offline, point `PICKER_ARCHIVES` at a directory containing `hyprlang.tar.gz` and `hyprutils.tar.gz` and cache the locked Rust crates first. See [relinking instructions](packaging/RELINK.md).
 
 Pushes and pull requests to `master` run CI. Pushing a `vX.Y.Z` tag matching `Cargo.toml` creates a draft release. Publishing it starts native Linux x86-64 and ARM64 builds. The workflow attaches the standalone archives with relinking sources, checksums, the source tarball and an Arch recipe. It does not submit anything to the AUR. The [independent demo branch](https://github.com/axxapy/hypr-share-picker/tree/demo) contains the GIF and its generator, keeping them out of source checkouts and release archives.
 

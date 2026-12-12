@@ -14,7 +14,7 @@ case $1 in
         fi
         while read -r name; do
             case $name in
-                libc.so.6|libm.so.6|libgcc_s.so.1|ld-linux-x86-64.so.2|ld-linux-aarch64.so.1) ;;
+                libc.so.6|libm.so.6|ld-linux-x86-64.so.2|ld-linux-aarch64.so.1) ;;
                 *) echo "Unexpected standalone dependency: $name" >&2; exit 1 ;;
             esac
         done <<< "$needed"

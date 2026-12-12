@@ -21,9 +21,9 @@ done
 # Keep artifacts separate from the ordinary, dynamically linked Cargo build.
 export PICKER_STATIC_DEPS=$work CARGO_TARGET_DIR="$PWD/target/standalone"
 if [[ ${1:-} == --test ]]; then
-    XDG_CONFIG_HOME="$work/empty" cargo test --release --locked
+    XDG_CONFIG_HOME="$work/empty" cargo test --release --locked --features portable
 fi
-cargo build --release --locked
+cargo build --release --locked --features portable
 bin=$CARGO_TARGET_DIR/release/hypr-share-picker
 bash packaging/verify.sh standalone "$bin"
 XDG_CONFIG_HOME="$work/empty" "$bin" --check-config >/dev/null

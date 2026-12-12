@@ -5,6 +5,10 @@ edition = "2024"
 description = "Live window, output and region picker for xdg-desktop-portal-hyprland"
 license = "MIT"
 
+[features]
+# Compile pinned source trees prepared by packaging/prepare.sh.
+portable = []
+
 [dependencies]
 anyhow = "1"
 serde_json = "1"

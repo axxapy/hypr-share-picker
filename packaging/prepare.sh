@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetch only during explicit preparation, never in build.rs. Cached archives are verified too.
 set -euo pipefail
-work=${1:?usage: prepare.sh WORK_DIR}
+work=${1:-target/portable-deps}
 cache=${PICKER_ARCHIVES:-$PWD/target/archives}
 mkdir -p "$work" "$cache"
 cache=$(realpath "$cache")

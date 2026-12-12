@@ -20,7 +20,6 @@ prepare() {
 
 build() {
     cd "$pkgname-$pkgver"
-    unset PICKER_STATIC_DEPS
     cargo build --frozen --release --target-dir target
     # Never accidentally package the standalone build, even with --nocheck.
     LC_ALL=C readelf -d "target/release/$pkgname" | grep -F 'Shared library: [libhyprlang.so.'
@@ -28,7 +27,6 @@ build() {
 
 check() {
     cd "$pkgname-$pkgver"
-    unset PICKER_STATIC_DEPS
     XDG_CONFIG_HOME="$srcdir/empty-config" cargo test --frozen --release --target-dir target
 }
 
