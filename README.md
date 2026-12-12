@@ -32,7 +32,7 @@ The portable build bundles the official Hyprlang parser, the Hyprutils string he
 
 ### Arch Linux
 
-Download `hypr-share-picker-aur.tar.gz` from the release. Extract it into an empty directory, inspect the `PKGBUILD`, then run `makepkg -si` as a regular user. This recipe builds from source, links to the system `libhyprlang` and installs `/usr/bin/hypr-share-picker`. It does not use the standalone binary or modify your portal settings.
+Choose [hypr-share-picker](https://aur.archlinux.org/packages/hypr-share-picker) to build from source with the system `libhyprlang`, or [hypr-share-picker-bin](https://aur.archlinux.org/packages/hypr-share-picker-bin) for the prebuilt standalone binary. Both install `/usr/bin/hypr-share-picker` without modifying your portal settings. To use a recipe from a release instead, extract `hypr-share-picker-aur.tar.gz` or `hypr-share-picker-bin-aur.tar.gz` into an empty directory, inspect `PKGBUILD`, then run `makepkg -si` as a regular user. The binary recipe archive is available starting with the first release after v0.1.0.
 
 ### From source
 
@@ -134,7 +134,9 @@ bash packaging/verify.sh standalone target/release/hypr-share-picker
 
 For the complete release archive and checksum under `target/`, run `bash packaging/standalone.sh --test` instead. It prepares fresh sources and enables `portable` automatically. Supply the GNU GPLv3 license text via `GPL3_LICENSE` if needed. To build offline, point `PICKER_ARCHIVES` at a directory containing `hyprlang.tar.gz` and `hyprutils.tar.gz` and cache the locked Rust crates first. See [relinking instructions](packaging/RELINK.md).
 
-Pushes and pull requests to `master` run CI. Pushing a `vX.Y.Z` tag matching `Cargo.toml` creates a draft release. Publishing it starts native Linux x86-64 and ARM64 builds. The workflow attaches the standalone archives with relinking sources, checksums, the source tarball and an Arch recipe. It does not submit anything to the AUR. The [independent demo branch](https://github.com/axxapy/hypr-share-picker/tree/demo) contains the GIF and its generator, keeping them out of source checkouts and release archives.
+Pushes and pull requests to `master` run CI. Pushing a `vX.Y.Z` tag matching `Cargo.toml` creates a draft release. Publishing it starts native Linux x86-64 and ARM64 builds. The workflow attaches the standalone archives with relinking sources, checksums, the source tarball and both Arch recipes. The [independent demo branch](https://github.com/axxapy/hypr-share-picker/tree/demo) contains the GIF and its generator, keeping them out of source checkouts and release archives.
+
+After a stable GitHub release uploads its assets, the **Update hypr-share-picker and hypr-share-picker-bin on AUR** job waits for approval in the `aur` environment. Review both recipes before approving. The job checks the latest release, tag commit, recipe digests and both existing AUR versions. Only the final step receives the dedicated `AUR_SSH_PRIVATE_KEY` environment secret. It uses hybrid ML-DSA-44 + Ed25519 authentication and a pinned AUR host key. Rerun only the failed job after a partial push: identical packages are skipped and changed same-version or older packages are refused. `bash .github/scripts/test-aur.sh` exercises these guards on Arch with local Git repositories and no credentials.
 
 ## License
 

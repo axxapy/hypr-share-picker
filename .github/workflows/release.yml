@@ -46,7 +46,8 @@ jobs:
           compression-level: 0
 
   arch:
-    name: Arch source and AUR recipe
+    name: Arch source and both AUR recipes
+    needs: build
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
     timeout-minutes: 12
@@ -56,7 +57,12 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Package and verify the source recipe as an unprivileged user
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: hypr-share-picker-linux-*
+          path: binaries
+          merge-multiple: true
+      - name: Package and verify both recipes as an unprivileged user
         shell: bash
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -70,17 +76,23 @@ jobs:
           cd "$work"
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           runuser -u builder -- bash packaging/arch.sh "$url" "$url/releases/download/$TAG"
-          cd target/arch
           source="hypr-share-picker-${TAG#v}.tar.gz"
-          test -s "$source"
-          runuser -u builder -- makepkg --verifysource
-          bsdtar -czf "$GITHUB_WORKSPACE/hypr-share-picker-aur.tar.gz" PKGBUILD .SRCINFO
-          cp "$source" "$GITHUB_WORKSPACE/"
+          test -s "target/arch/$source"
+          runuser -u builder -- bash packaging/arch-bin.sh "$TAG" binaries target/arch-bin
+          for arch in x86_64 aarch64; do
+            mv "binaries/hypr-share-picker-linux-$arch.tar.gz" "target/arch-bin/hypr-share-picker-bin-$TAG-$arch.tar.gz"
+          done
+          for suffix in '' -bin; do
+            (cd "target/arch$suffix" && runuser -u builder -- makepkg --verifysource)
+            bsdtar -czf "$GITHUB_WORKSPACE/hypr-share-picker$suffix-aur.tar.gz" -C "target/arch$suffix" PKGBUILD .SRCINFO
+          done
+          cp "target/arch/$source" "$GITHUB_WORKSPACE/"
       - uses: actions/upload-artifact@v6
         with:
           name: hypr-share-picker-arch
           path: |
             hypr-share-picker-aur.tar.gz
+            hypr-share-picker-bin-aur.tar.gz
             hypr-share-picker-[0-9]*.tar.gz
           if-no-files-found: error
           compression-level: 0
@@ -88,6 +100,9 @@ jobs:
   publish:
     name: Attach downloads to the published release
     needs: [build, arch]
+    outputs:
+      source_sha: ${{ steps.upload.outputs.source_sha }}
+      binary_sha: ${{ steps.upload.outputs.binary_sha }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -99,6 +114,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Verify release identity, checksums and contents before upload
+        id: upload
         shell: bash
         working-directory: dist
         env:
@@ -118,7 +134,43 @@ jobs:
             tar -tzf "$base.tar.gz" "$base/hypr-share-picker" "$base/RELINK.md" "$base/source/archives/hyprlang.tar.gz"
             assets+=("$base.tar.gz" "$base.tar.gz.sha256")
           done
-          tar -tzf hypr-share-picker-aur.tar.gz PKGBUILD .SRCINFO
+          for recipe in hypr-share-picker-aur.tar.gz hypr-share-picker-bin-aur.tar.gz; do
+            tar -tzf "$recipe" PKGBUILD .SRCINFO
+            assets+=("$recipe")
+          done
           src="hypr-share-picker-${TAG#v}.tar.gz"
           sha256sum "$src" > "$src.sha256"
-          gh release upload "$TAG" "${assets[@]}" "$src" "$src.sha256" hypr-share-picker-aur.tar.gz --clobber
+          gh release upload "$TAG" "${assets[@]}" "$src" "$src.sha256" --clobber
+          echo "source_sha=$(sha256sum hypr-share-picker-aur.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "binary_sha=$(sha256sum hypr-share-picker-bin-aur.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  deploy-aur:
+    name: Update hypr-share-picker and hypr-share-picker-bin on AUR
+    needs: publish
+    if: github.repository == 'axxapy/hypr-share-picker' && !github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v')
+    environment: aur
+    concurrency:
+      group: aur-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Install Git and hybrid-capable OpenSSH
+        run: pacman -Syu --noconfirm --needed git openssh jq
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify published release and download both recipes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          SOURCE_SHA: ${{ needs.publish.outputs.source_sha }}
+          BINARY_SHA: ${{ needs.publish.outputs.binary_sha }}
+        run: bash .github/scripts/aur.sh fetch "$RUNNER_TEMP/recipes"
+      - name: Push verified recipes using the dedicated AUR key
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: bash .github/scripts/aur.sh publish "$RUNNER_TEMP/recipes"
