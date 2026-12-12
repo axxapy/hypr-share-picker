@@ -1,5 +1,7 @@
 # hypr-share-picker — a visual screen sharing picker for Hyprland
 
+[![AUR: hypr-share-picker](https://img.shields.io/aur/version/hypr-share-picker?logo=archlinux&label=AUR)](https://aur.archlinux.org/packages/hypr-share-picker) [![AUR: hypr-share-picker-bin](https://img.shields.io/aur/version/hypr-share-picker-bin?logo=archlinux&label=AUR%20bin)](https://aur.archlinux.org/packages/hypr-share-picker-bin)
+
 ![Click a window, choose an entire display, or drag an area across a live two-monitor desktop](https://raw.githubusercontent.com/axxapy/hypr-share-picker/demo/assets/demo.gif)
 
 Choose what to share directly on your desktop. When an app requests screen sharing through `xdg-desktop-portal-hyprland` (XDPH), a live overlay replaces the usual picker. No window list or mode menu. Inspired by [freeze-shot](https://github.com/axxapy/freeze-shot).
